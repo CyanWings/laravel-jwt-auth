@@ -203,26 +203,90 @@ Route::middleware('auth:api')->get('/me', fn () => request()->user());
 
 ## 配置
 
-| 配置项 | 环境变量 | 默认值 | 说明 |
-| --- | --- | --- | --- |
-| `jwt-auth.access.secret` | `JWT_ACCESS_SECRET` | — | 访问令牌密钥（必填） |
-| `jwt-auth.access.ttl` | `JWT_ACCESS_TTL` | `900` | 访问令牌有效期（秒） |
-| `jwt-auth.refresh.secret` | `JWT_REFRESH_SECRET` | — | 刷新令牌密钥（必填） |
-| `jwt-auth.refresh.ttl` | `JWT_REFRESH_TTL` | `1209600` | 刷新令牌有效期（秒） |
-| `jwt-auth.refresh.reuse_grace_ttl` | `JWT_REUSE_GRACE_TTL` | `10` | 刚轮换的令牌可被重放并拿回同一替换令牌的秒数 |
-| `jwt-auth.storage.driver` | `JWT_AUTH_STORAGE` | `database` | `database` 或 `redis` |
-| `jwt-auth.storage.table` | — | `refresh_tokens` | 数据库驱动的表名 |
-| `jwt-auth.storage.connection` | `JWT_AUTH_STORAGE_CONNECTION` | 默认连接 | 数据库连接名 |
-| `jwt-auth.storage.redis_connection` | `JWT_AUTH_REDIS_CONNECTION` | 默认连接 | Redis 连接名 |
-| `jwt-auth.storage.prefix` | — | `jwt_auth:` | Redis key 前缀 |
-| `jwt-auth.single_sign_on.enabled` | `JWT_SINGLE_SIGN_ON` | `false` | 是否让指定 guard 只保留一个会话 |
-| `jwt-auth.single_sign_on.guards` | `JWT_SINGLE_SIGN_ON_GUARDS` | — | 启用单点登录的 guard 名，逗号分隔 |
-| `jwt-auth.provider` | `JWT_AUTH_PROVIDER` | — | 直接使用 `TokenService` 时的可选默认 provider |
-| `jwt-auth.guard` | `JWT_AUTH_GUARD` | 应用默认 guard（仅当其 driver 为 jwt） | `JwtAuth` 管理器未指定 guard 时使用的 guard |
+所有配置都在 `config/jwt-auth.php`（需先发布）。带 `.env` 的项可以用环境变量覆盖；标 `—` 的项只能修改
+`config/jwt-auth.php`。
 
-其他配置项：`access.algo` / `refresh.algo`（HMAC 算法，默认 `HS256`）、
-`access.issuer` / `refresh.issuer`（`JWT_ISSUER`）、`access.leeway` / `refresh.leeway`
-（`JWT_LEEWAY`，时钟漂移容差，单位秒）。
+修改 `.env` 或配置后执行 `php artisan config:clear`（生产环境用 `config:cache`）。
+
+### 令牌
+
+| 配置项 | `.env` | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `jwt-auth.access.secret` | `JWT_ACCESS_SECRET` | — | 访问令牌 HMAC 密钥。**必填**，且必须与 refresh 密钥不同。 |
+| `jwt-auth.access.ttl` | `JWT_ACCESS_TTL` | `900` | 访问令牌有效期，单位 **秒**；留空使用默认值。 |
+| `jwt-auth.refresh.secret` | `JWT_REFRESH_SECRET` | — | 刷新令牌 HMAC 密钥。**必填**，且必须与 access 密钥不同。 |
+| `jwt-auth.refresh.ttl` | `JWT_REFRESH_TTL` | `1209600` | 刷新令牌有效期，单位 **秒**（14 天）。 |
+| `jwt-auth.refresh.reuse_grace_ttl` | `JWT_REUSE_GRACE_TTL` | `10` | 刚轮换的刷新令牌可被重放并拿回同一替换令牌的宽限秒数；`0` 表示关闭。 |
+
+### 签名与声明
+
+| 配置项 | `.env` | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `jwt-auth.access.algo` | — | `HS256` | 访问令牌算法，仅允许 `HS256` / `HS384` / `HS512`。 |
+| `jwt-auth.refresh.algo` | — | `HS256` | 刷新令牌算法，仅允许 `HS256` / `HS384` / `HS512`。 |
+| `jwt-auth.access.leeway` | `JWT_LEEWAY` | `30` | 访问令牌允许的时钟漂移（秒）。 |
+| `jwt-auth.refresh.leeway` | `JWT_LEEWAY` | `30` | 刷新令牌允许的时钟漂移（秒）。 |
+| `jwt-auth.access.issuer` | `JWT_ISSUER` | — | 可选，写入访问令牌的 `iss` 声明。 |
+| `jwt-auth.refresh.issuer` | `JWT_ISSUER` | — | 可选，写入刷新令牌的 `iss` 声明。 |
+
+### Guard 与 Provider
+
+| 配置项 | `.env` | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `jwt-auth.guard` | `JWT_AUTH_GUARD` | 应用默认 guard（仅当其 driver 为 jwt） | `JwtAuth` 管理器未显式传 guard 时使用。 |
+| `jwt-auth.provider` | `JWT_AUTH_PROVIDER` | — | 可选，仅用于直接调用 `TokenService` 且未传 guard/provider 时。 |
+
+### 单点登录
+
+| 配置项 | `.env` | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `jwt-auth.single_sign_on.enabled` | `JWT_SINGLE_SIGN_ON` | `false` | 是否让指定 guard 只保留一个会话。 |
+| `jwt-auth.single_sign_on.guards` | `JWT_SINGLE_SIGN_ON_GUARDS` | — | 启用单点登录的 guard 名，逗号分隔，例如 `api,admin`。 |
+
+### 存储
+
+| 配置项 | `.env` | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `jwt-auth.storage.driver` | `JWT_AUTH_STORAGE` | `database` | 刷新令牌存储：`database` 或 `redis`。 |
+| `jwt-auth.storage.connection` | `JWT_AUTH_STORAGE_CONNECTION` | 默认连接 | 数据库驱动使用的连接名。 |
+| `jwt-auth.storage.table` | — | `refresh_tokens` | 数据库驱动使用的表名。 |
+| `jwt-auth.storage.redis_connection` | `JWT_AUTH_REDIS_CONNECTION` | 默认连接 | Redis 驱动使用的连接名（来自 `config/database.php`）。 |
+| `jwt-auth.storage.prefix` | — | `jwt_auth:` | Redis 驱动的 key 前缀。 |
+
+说明：Redis 驱动使用 Laravel 的 Redis 配置（`config/database.php` → `redis`），包括
+`REDIS_CLIENT`、`REDIS_HOST`、`REDIS_PORT`、`REDIS_PASSWORD`、`REDIS_DB`。
+
+### `.env` 示例
+
+```dotenv
+# 必填：两个不同的密钥
+JWT_ACCESS_SECRET=
+JWT_REFRESH_SECRET=
+
+# 令牌有效期（秒）
+JWT_ACCESS_TTL=900
+JWT_REFRESH_TTL=1209600
+JWT_REUSE_GRACE_TTL=10
+
+# 可选：JwtAuth 未传 guard 时使用的 guard
+JWT_AUTH_GUARD=api
+
+# 可选：仅直接使用 TokenService 且未传 guard/provider 时需要
+JWT_AUTH_PROVIDER=users
+
+# 单点登录（每个列出的 guard 只保留一个会话）
+JWT_SINGLE_SIGN_ON=false
+JWT_SINGLE_SIGN_ON_GUARDS=
+
+# 存储：database 或 redis
+JWT_AUTH_STORAGE=database
+JWT_AUTH_STORAGE_CONNECTION=
+JWT_AUTH_REDIS_CONNECTION=
+
+# 可选：时钟漂移容差与 issuer（同时作用于两种令牌）
+JWT_LEEWAY=30
+JWT_ISSUER=
+```
 
 ## 安全模型
 

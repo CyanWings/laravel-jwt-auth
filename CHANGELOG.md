@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-04
+
+### Changed
+
+- Expanded the configuration reference in README (English and Chinese), documenting every config key, its
+  `.env` name, default value, and meaning.
+
+## [0.1.0] - 2026-12-04
+
 ### Added
 
 - Dual token (short-lived access token + revocable refresh token) issuance.
