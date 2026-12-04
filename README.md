@@ -10,7 +10,7 @@ revokes the whole token family once the reuse grace window has passed.
 
 ## Requirements
 
-- PHP >= 8.2
+- PHP >= 8.2 (Laravel 13 requires PHP >= 8.3)
 - Laravel 12 or 13
 - Database (default) or Redis for refresh token storage
 
