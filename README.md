@@ -2,7 +2,7 @@
 
 English | [简体中文](README.zh-CN.md)
 
-Short-lived **access token** + long-lived, revocable **refresh token** authentication for Laravel 11 / 12 / 13.
+Short-lived **access token** + long-lived, revocable **refresh token** authentication for Laravel 12 / 13.
 
 Unlike `tymon/jwt-auth`, the two token types use separate secrets and are managed as a lifecycle: refresh
 tokens are stored hashed, rotated on every use, and a replayed (already used/revoked) refresh token
@@ -11,7 +11,7 @@ revokes the whole token family once the reuse grace window has passed.
 ## Requirements
 
 - PHP >= 8.2
-- Laravel 11, 12 or 13
+- Laravel 12 or 13
 - Database (default) or Redis for refresh token storage
 
 ## Installation

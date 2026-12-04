@@ -4,10 +4,10 @@
 
 | Version | Supported |
 | ------- | --------- |
-| 1.x     | ✅        |
+| 0.x     | ✅        |
 
-The package is pre-1.0 until the first tagged release. Until then, please test against the latest `main`
-commit.
+The package is pre-1.0. Until it reaches 1.0, minor releases may contain breaking changes; check the
+CHANGELOG before upgrading.
 
 ## Reporting a Vulnerability
 
@@ -16,7 +16,7 @@ commit.
 Preferred: open a private [GitHub Security Advisory](https://docs.github.com/en/code-security/security-advisories)
 for this repository.
 
-Alternative: email `<replace-with-your-security-email>` (replace before publishing).
+Alternative: email `<cyan.wings@foxmail.com>`.
 
 Please include:
 

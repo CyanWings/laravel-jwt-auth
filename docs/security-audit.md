@@ -97,7 +97,9 @@ Token issuance, verification, refresh rotation, reuse detection, grace window, r
 - ✅ `composer audit`: no advisories (2026-12-04).
 - ✅ `firebase/php-jwt` pinned to a maintained major (`^7.0`).
 - ✅ PHPStan level 8, php-cs-fixer, PHPUnit.
-- ✅ CI matrix: Laravel 11/12/13 × PHP 8.2/8.3/8.4.
+- ✅ CI matrix: Laravel 12/13 × PHP 8.2/8.3/8.4.
+- 🟡 CodeQL does not currently support PHP, so it is not used. Consider running Semgrep or
+  Psalm (taint analysis) as an additional SAST step before a release.
 
 ## Automated checks (2026-12-04)
 
