@@ -203,50 +203,51 @@ Route::middleware('auth:api')->get('/me', fn () => request()->user());
 
 ## 配置
 
-所有配置都在 `config/jwt-auth.php`（需先发布）。带 `.env` 的项可以用环境变量覆盖；标 `—` 的项只能修改
+`config/jwt-auth.php` 共有 **21 个配置项**（需先发布）：**4 个只能改配置文件**，其余 17 个有环境变量
+（实际不同的 env 共 15 个，因为 `JWT_LEEWAY` 和 `JWT_ISSUER` 被两种令牌共用）。标 `—` 的项只能修改
 `config/jwt-auth.php`。
 
 修改 `.env` 或配置后执行 `php artisan config:clear`（生产环境用 `config:cache`）。
 
-### 令牌
+### 顶层（2 项）
 
-| 配置项 | `.env` | 默认值 | 说明 |
+| 配置项 | `.env` | 默认值 | 作用 |
+| --- | --- | --- | --- |
+| `jwt-auth.provider` | `JWT_AUTH_PROVIDER` | — | 仅直接调用 `TokenService` 且未传 provider 时使用的默认 provider。 |
+| `jwt-auth.guard` | `JWT_AUTH_GUARD` | 应用默认 guard（仅当其 driver 为 jwt） | `JwtAuth` 管理器未显式传 guard 时使用。 |
+
+### Access Token（6 项）
+
+| 配置项 | `.env` | 默认值 | 作用 |
 | --- | --- | --- | --- |
 | `jwt-auth.access.secret` | `JWT_ACCESS_SECRET` | — | 访问令牌 HMAC 密钥。**必填**，且必须与 refresh 密钥不同。 |
-| `jwt-auth.access.ttl` | `JWT_ACCESS_TTL` | `900` | 访问令牌有效期，单位 **秒**；留空使用默认值。 |
-| `jwt-auth.refresh.secret` | `JWT_REFRESH_SECRET` | — | 刷新令牌 HMAC 密钥。**必填**，且必须与 access 密钥不同。 |
-| `jwt-auth.refresh.ttl` | `JWT_REFRESH_TTL` | `1209600` | 刷新令牌有效期，单位 **秒**（14 天）。 |
-| `jwt-auth.refresh.reuse_grace_ttl` | `JWT_REUSE_GRACE_TTL` | `10` | 刚轮换的刷新令牌可被重放并拿回同一替换令牌的宽限秒数；`0` 表示关闭。 |
+| `jwt-auth.access.ttl` | `JWT_ACCESS_TTL` | `900` | 访问令牌有效期，单位 **秒**。 |
+| `jwt-auth.access.algo` | — | `HS256` | 访问令牌算法，仅允许 `HS256` / `HS384` / `HS512`。 |
+| `jwt-auth.access.leeway` | `JWT_LEEWAY` | `30` | 访问令牌允许的时钟漂移（秒）。 |
+| `jwt-auth.access.issuer` | `JWT_ISSUER` | — | 可选，写入访问令牌的 `iss` 声明。 |
 | `jwt-auth.access.revocation_guards` | `JWT_ACCESS_REVOCATION_GUARDS` | — | 需要校验令牌是否被撤销的 guard，逗号分隔；SSO guard 自动包含。这些 guard 每次请求会多一次存储查询。 |
 
-### 签名与声明
+### Refresh Token（6 项）
 
-| 配置项 | `.env` | 默认值 | 说明 |
+| 配置项 | `.env` | 默认值 | 作用 |
 | --- | --- | --- | --- |
-| `jwt-auth.access.algo` | — | `HS256` | 访问令牌算法，仅允许 `HS256` / `HS384` / `HS512`。 |
+| `jwt-auth.refresh.secret` | `JWT_REFRESH_SECRET` | — | 刷新令牌 HMAC 密钥。**必填**，且必须与 access 密钥不同。 |
+| `jwt-auth.refresh.ttl` | `JWT_REFRESH_TTL` | `1209600` | 刷新令牌有效期，单位 **秒**（14 天）。 |
 | `jwt-auth.refresh.algo` | — | `HS256` | 刷新令牌算法，仅允许 `HS256` / `HS384` / `HS512`。 |
-| `jwt-auth.access.leeway` | `JWT_LEEWAY` | `30` | 访问令牌允许的时钟漂移（秒）。 |
 | `jwt-auth.refresh.leeway` | `JWT_LEEWAY` | `30` | 刷新令牌允许的时钟漂移（秒）。 |
-| `jwt-auth.access.issuer` | `JWT_ISSUER` | — | 可选，写入访问令牌的 `iss` 声明。 |
 | `jwt-auth.refresh.issuer` | `JWT_ISSUER` | — | 可选，写入刷新令牌的 `iss` 声明。 |
+| `jwt-auth.refresh.reuse_grace_ttl` | `JWT_REUSE_GRACE_TTL` | `10` | 刚轮换的刷新令牌可被重放并拿回同一替换令牌的宽限秒数；`0` 表示关闭。 |
 
-### Guard 与 Provider
+### 单点登录（2 项）
 
-| 配置项 | `.env` | 默认值 | 说明 |
-| --- | --- | --- | --- |
-| `jwt-auth.guard` | `JWT_AUTH_GUARD` | 应用默认 guard（仅当其 driver 为 jwt） | `JwtAuth` 管理器未显式传 guard 时使用。 |
-| `jwt-auth.provider` | `JWT_AUTH_PROVIDER` | — | 可选，仅用于直接调用 `TokenService` 且未传 guard/provider 时。 |
-
-### 单点登录
-
-| 配置项 | `.env` | 默认值 | 说明 |
+| 配置项 | `.env` | 默认值 | 作用 |
 | --- | --- | --- | --- |
 | `jwt-auth.single_sign_on.enabled` | `JWT_SINGLE_SIGN_ON` | `false` | 是否让指定 guard 只保留一个会话。 |
 | `jwt-auth.single_sign_on.guards` | `JWT_SINGLE_SIGN_ON_GUARDS` | — | 启用单点登录的 guard 名，逗号分隔，例如 `api,admin`。 |
 
-### 存储
+### 存储（5 项）
 
-| 配置项 | `.env` | 默认值 | 说明 |
+| 配置项 | `.env` | 默认值 | 作用 |
 | --- | --- | --- | --- |
 | `jwt-auth.storage.driver` | `JWT_AUTH_STORAGE` | `database` | 刷新令牌存储：`database` 或 `redis`。 |
 | `jwt-auth.storage.connection` | `JWT_AUTH_STORAGE_CONNECTION` | 默认连接 | 数据库驱动使用的连接名。 |
@@ -256,6 +257,15 @@ Route::middleware('auth:api')->get('/me', fn () => request()->user());
 
 说明：Redis 驱动使用 Laravel 的 Redis 配置（`config/database.php` → `redis`），包括
 `REDIS_CLIENT`、`REDIS_HOST`、`REDIS_PORT`、`REDIS_PASSWORD`、`REDIS_DB`。
+
+### 注意事项
+
+- 所有 TTL、`leeway`、宽限窗口单位都是 **秒**。
+- `JWT_LEEWAY` 和 `JWT_ISSUER` 同时作用于 access 和 refresh。
+- `access.algo`、`refresh.algo`、`storage.table`、`storage.prefix` 只能改配置文件。
+- `access.revocation_guards` 里的 guard（以及 SSO guard）每次请求多一次存储查询，access 校验变为
+  有状态，因此这些 guard 的 access 可以即时失效。
+- Redis key 按 family 加 hash tag（`jwt_auth:{<familyId>}:...`），标准 Redis 和 Redis Cluster 都支持。
 
 ### `.env` 示例
 

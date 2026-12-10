@@ -211,49 +211,49 @@ Route::middleware('auth:api')->get('/me', fn () => request()->user());
 
 ## Configuration
 
-All options live in `config/jwt-auth.php` (publish it first). Options that have an `.env` name can be
-overridden from `.env`; keys marked `—` are **config-file only** and must be edited in
-`config/jwt-auth.php`.
+There are **21 options** in `config/jwt-auth.php` (publish it first): **4 are config-file only** and 17
+have an `.env` name (15 distinct variables, because `JWT_LEEWAY` and `JWT_ISSUER` are shared by both token
+types). Options marked `—` must be edited in `config/jwt-auth.php`.
 
 After changing `.env` or the config file, run `php artisan config:clear` (or `config:cache` in production).
 
-### Tokens
+### Top level (2)
+
+| Config key | `.env` | Default | Meaning |
+| --- | --- | --- | --- |
+| `jwt-auth.provider` | `JWT_AUTH_PROVIDER` | — | Optional default provider used only when issuing directly through `TokenService` without a guard. |
+| `jwt-auth.guard` | `JWT_AUTH_GUARD` | app default, if it is a jwt guard | Guard used by the `JwtAuth` manager when no guard is passed explicitly. |
+
+### Access token (6)
 
 | Config key | `.env` | Default | Meaning |
 | --- | --- | --- | --- |
 | `jwt-auth.access.secret` | `JWT_ACCESS_SECRET` | — | HMAC secret for access tokens. **Required**, must differ from the refresh secret. |
-| `jwt-auth.access.ttl` | `JWT_ACCESS_TTL` | `900` | Access token lifetime in **seconds**. Empty value uses the default. |
-| `jwt-auth.refresh.secret` | `JWT_REFRESH_SECRET` | — | HMAC secret for refresh tokens. **Required**, must differ from the access secret. |
-| `jwt-auth.refresh.ttl` | `JWT_REFRESH_TTL` | `1209600` | Refresh token lifetime in **seconds** (14 days). |
-| `jwt-auth.refresh.reuse_grace_ttl` | `JWT_REUSE_GRACE_TTL` | `10` | Grace window (seconds) in which a just-rotated refresh token may be replayed and receive the same replacement. `0` disables it. |
+| `jwt-auth.access.ttl` | `JWT_ACCESS_TTL` | `900` | Access token lifetime in **seconds**. |
+| `jwt-auth.access.algo` | — | `HS256` | Access token HMAC algorithm. Allowed: `HS256`, `HS384`, `HS512`. |
+| `jwt-auth.access.leeway` | `JWT_LEEWAY` | `30` | Clock-skew tolerance in seconds for access tokens. |
+| `jwt-auth.access.issuer` | `JWT_ISSUER` | — | Optional `iss` claim added to access tokens. |
 | `jwt-auth.access.revocation_guards` | `JWT_ACCESS_REVOCATION_GUARDS` | — | Comma-separated guards that reject access tokens once their token family is revoked. SSO guards are always checked. Adds one storage lookup per request for these guards. |
 
-### Signing and claims
+### Refresh token (6)
 
 | Config key | `.env` | Default | Meaning |
 | --- | --- | --- | --- |
-| `jwt-auth.access.algo` | — | `HS256` | Access token HMAC algorithm. Allowed: `HS256`, `HS384`, `HS512`. |
+| `jwt-auth.refresh.secret` | `JWT_REFRESH_SECRET` | — | HMAC secret for refresh tokens. **Required**, must differ from the access secret. |
+| `jwt-auth.refresh.ttl` | `JWT_REFRESH_TTL` | `1209600` | Refresh token lifetime in **seconds** (14 days). |
 | `jwt-auth.refresh.algo` | — | `HS256` | Refresh token HMAC algorithm. Allowed: `HS256`, `HS384`, `HS512`. |
-| `jwt-auth.access.leeway` | `JWT_LEEWAY` | `30` | Clock-skew tolerance in seconds for access tokens. |
 | `jwt-auth.refresh.leeway` | `JWT_LEEWAY` | `30` | Clock-skew tolerance in seconds for refresh tokens. |
-| `jwt-auth.access.issuer` | `JWT_ISSUER` | — | Optional `iss` claim added to access tokens. |
 | `jwt-auth.refresh.issuer` | `JWT_ISSUER` | — | Optional `iss` claim added to refresh tokens. |
+| `jwt-auth.refresh.reuse_grace_ttl` | `JWT_REUSE_GRACE_TTL` | `10` | Grace window (seconds) in which a just-rotated refresh token may be replayed and receive the same replacement. `0` disables it. |
 
-### Guard and provider
-
-| Config key | `.env` | Default | Meaning |
-| --- | --- | --- | --- |
-| `jwt-auth.guard` | `JWT_AUTH_GUARD` | app default, if it is a jwt guard | Guard used by the `JwtAuth` manager when no guard is passed explicitly. |
-| `jwt-auth.provider` | `JWT_AUTH_PROVIDER` | — | Optional default provider used only when issuing directly through `TokenService` without a guard. |
-
-### Single sign-on
+### Single sign-on (2)
 
 | Config key | `.env` | Default | Meaning |
 | --- | --- | --- | --- |
 | `jwt-auth.single_sign_on.enabled` | `JWT_SINGLE_SIGN_ON` | `false` | Keep only one active session per listed guard. |
 | `jwt-auth.single_sign_on.guards` | `JWT_SINGLE_SIGN_ON_GUARDS` | — | Comma-separated guard names that enforce single sign-on, e.g. `api,admin`. |
 
-### Storage
+### Storage (5)
 
 | Config key | `.env` | Default | Meaning |
 | --- | --- | --- | --- |
@@ -265,6 +265,16 @@ After changing `.env` or the config file, run `php artisan config:clear` (or `co
 
 Note: the redis driver uses your Laravel Redis configuration (`config/database.php` → `redis`), including
 `REDIS_CLIENT`, `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD`, `REDIS_DB`.
+
+### Notes
+
+- All TTLs, `leeway` and the grace window are in **seconds**.
+- `JWT_LEEWAY` and `JWT_ISSUER` apply to both access and refresh tokens.
+- `access.algo`, `refresh.algo`, `storage.table` and `storage.prefix` are config-file only.
+- Guards in `access.revocation_guards` (and SSO guards) perform one storage lookup per request; access
+  verification for them is stateful, so their access tokens can be revoked immediately.
+- Redis keys are hash-tagged by family (`jwt_auth:{<familyId>}:...`), so both standalone Redis and Redis
+  Cluster are supported.
 
 ### Example `.env`
 
