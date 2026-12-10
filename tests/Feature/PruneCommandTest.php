@@ -19,8 +19,8 @@ class PruneCommandTest extends TestCase
 
         $this->artisan('jwt-auth:prune')->assertSuccessful();
 
-        $this->assertNull($repository->find('expired'));
-        $this->assertNotNull($repository->find('valid'));
+        $this->assertNull($repository->find('expired-family', 'expired'));
+        $this->assertNotNull($repository->find('valid-family', 'valid'));
     }
 
     public function test_it_respects_the_days_option(): void
@@ -32,8 +32,8 @@ class PruneCommandTest extends TestCase
 
         $this->artisan('jwt-auth:prune', ['--days' => 7])->assertSuccessful();
 
-        $this->assertNotNull($repository->find('expired-3d'));
-        $this->assertNull($repository->find('expired-10d'));
+        $this->assertNotNull($repository->find('expired-3d-family', 'expired-3d'));
+        $this->assertNull($repository->find('expired-10d-family', 'expired-10d'));
     }
 
     public function test_redis_driver_does_not_prune(): void

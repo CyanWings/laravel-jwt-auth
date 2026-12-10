@@ -24,14 +24,6 @@ class RedisRefreshTokenRepository implements RefreshTokenRepository
         redis.call('SET', KEYS[1], ARGV[1] .. ':' .. ARGV[2], 'EX', ARGV[6])
         redis.call('SET', KEYS[4], ARGV[3], 'EX', ARGV[4])
         redis.call('SET', KEYS[5], '1', 'EX', ARGV[5])
-        if ARGV[7] == '1' then
-            redis.call('SADD', KEYS[6], ARGV[9])
-            redis.call('EXPIRE', KEYS[6], ARGV[5])
-        end
-        if ARGV[8] == '1' then
-            redis.call('SADD', KEYS[7], ARGV[9])
-            redis.call('EXPIRE', KEYS[7], ARGV[5])
-        end
         return 1
         LUA;
 
@@ -46,27 +38,18 @@ class RedisRefreshTokenRepository implements RefreshTokenRepository
     {
         $ttl = max(1, $record->expiresAt - time());
 
-        $this->connection->setex($this->recordKey($record->jti), $ttl, $this->encode($record));
+        $this->indexFamily($record, $ttl);
 
-        $familyKey = $this->familyKey($record->familyId);
-        $this->connection->setex($familyKey, $ttl, '1');
-
-        if ($record->authenticatableType !== null && $record->authenticatableId !== null) {
-            $userKey = $this->userFamiliesKey($record->authenticatableType, $record->authenticatableId);
-            $this->connection->sadd($userKey, $record->familyId);
-            $this->connection->expire($userKey, $ttl);
-
-            if ($record->guard !== null) {
-                $guardKey = $this->userGuardFamiliesKey($record->authenticatableType, $record->authenticatableId, $record->guard);
-                $this->connection->sadd($guardKey, $record->familyId);
-                $this->connection->expire($guardKey, $ttl);
-            }
-        }
+        $this->connection->setex($this->recordKey($record->familyId, $record->jti), $ttl, $this->encode($record));
+        $this->connection->setex($this->familyKey($record->familyId), $ttl, '1');
     }
 
-    public function find(string $jti): ?RefreshTokenRecord
+    public function find(string $familyId, string $jti): ?RefreshTokenRecord
     {
-        $values = $this->connection->mget([$this->recordKey($jti), $this->usedKey($jti)]);
+        $values = $this->connection->mget([
+            $this->recordKey($familyId, $jti),
+            $this->usedKey($familyId, $jti),
+        ]);
 
         $json = is_array($values) ? ($values[0] ?? null) : null;
         $usedValue = is_array($values) ? ($values[1] ?? null) : null;
@@ -91,8 +74,8 @@ class RedisRefreshTokenRepository implements RefreshTokenRepository
 
         $revokedAt = null;
 
-        if ($this->connection->exists($this->revokedTokenKey($jti))
-            || $this->connection->exists($this->revokedFamilyKey($record->familyId))) {
+        if ($this->connection->exists($this->revokedTokenKey($familyId, $jti))
+            || $this->connection->exists($this->revokedFamilyKey($familyId))) {
             $revokedAt = time();
         }
 
@@ -120,38 +103,20 @@ class RedisRefreshTokenRepository implements RefreshTokenRepository
         );
     }
 
-    public function consume(string $jti, ?string $replacedByJti = null): bool
-    {
-        $key = $this->usedKey($jti);
-
-        if (! $this->connection->setnx($key, time().':'.($replacedByJti ?? ''))) {
-            return false;
-        }
-
-        $this->connection->expire($key, $this->defaultTtl);
-
-        return true;
-    }
-
     public function revokeFamily(string $familyId): void
     {
         $this->connection->setex($this->revokedFamilyKey($familyId), $this->defaultTtl, '1');
     }
 
-    public function revoke(string $jti): void
-    {
-        $this->connection->setex($this->revokedTokenKey($jti), $this->defaultTtl, '1');
-    }
-
     public function revokeAllFor(string $authenticatableType, int|string $authenticatableId): void
     {
-        $userKey = $this->userFamiliesKey($authenticatableType, $authenticatableId);
+        $key = $this->userFamiliesKey($authenticatableType, $authenticatableId);
 
-        foreach ($this->connection->smembers($userKey) as $familyId) {
+        foreach ($this->connection->smembers($key) as $familyId) {
             $this->revokeFamily((string) $familyId);
         }
 
-        $this->connection->del($userKey);
+        $this->connection->del($key);
     }
 
     public function revokeAllForGuard(string $authenticatableType, int|string $authenticatableId, string $guard): void
@@ -183,70 +148,72 @@ class RedisRefreshTokenRepository implements RefreshTokenRepository
     {
         $ttl = max(1, $replacement->expiresAt - time());
 
-        $hasUser = '0';
-        $userKey = $this->prefix.'user:_';
-        $hasGuard = '0';
-        $guardKey = $this->prefix.'user:_:_';
+        // Keeps the per-user indexes fresh; single-key commands, safe in a cluster.
+        $this->indexFamily($replacement, $ttl);
 
-        if ($replacement->authenticatableType !== null && $replacement->authenticatableId !== null) {
-            $hasUser = '1';
-            $userKey = $this->userFamiliesKey($replacement->authenticatableType, $replacement->authenticatableId);
-
-            if ($replacement->guard !== null) {
-                $hasGuard = '1';
-                $guardKey = $this->userGuardFamiliesKey($replacement->authenticatableType, $replacement->authenticatableId, $replacement->guard);
-            }
-        }
+        $familyId = $replacement->familyId;
 
         $keysAndArguments = [
-            $this->usedKey($oldJti),
-            $this->revokedTokenKey($oldJti),
-            $this->revokedFamilyKey($replacement->familyId),
-            $this->recordKey($replacement->jti),
-            $this->familyKey($replacement->familyId),
-            $userKey,
-            $guardKey,
+            $this->usedKey($familyId, $oldJti),
+            $this->revokedTokenKey($familyId, $oldJti),
+            $this->revokedFamilyKey($familyId),
+            $this->recordKey($familyId, $replacement->jti),
+            $this->familyKey($familyId),
             (string) time(),
             $replacement->jti,
             $this->encode($replacement),
             (string) $ttl,
             (string) $ttl,
             (string) $ttl,
-            $hasUser,
-            $hasGuard,
-            $replacement->familyId,
         ];
 
         $result = $this->connection instanceof PhpRedisConnection
-            ? $this->connection->eval(self::ROTATE_SCRIPT, 7, ...$keysAndArguments)
-            : $this->connection->command('eval', [self::ROTATE_SCRIPT, 7, ...$keysAndArguments]);
+            ? $this->connection->eval(self::ROTATE_SCRIPT, 5, ...$keysAndArguments)
+            : $this->connection->command('eval', [self::ROTATE_SCRIPT, 5, ...$keysAndArguments]);
 
         return (int) $result === 1;
     }
 
-    private function recordKey(string $jti): string
+    private function indexFamily(RefreshTokenRecord $record, int $ttl): void
     {
-        return $this->prefix.'refresh:'.$jti;
+        if ($record->authenticatableType === null || $record->authenticatableId === null) {
+            return;
+        }
+
+        $userKey = $this->userFamiliesKey($record->authenticatableType, $record->authenticatableId);
+        $this->connection->sadd($userKey, $record->familyId);
+        $this->connection->expire($userKey, $ttl);
+
+        if ($record->guard !== null) {
+            $guardKey = $this->userGuardFamiliesKey($record->authenticatableType, $record->authenticatableId, $record->guard);
+            $this->connection->sadd($guardKey, $record->familyId);
+            $this->connection->expire($guardKey, $ttl);
+        }
     }
 
-    private function usedKey(string $jti): string
+    private function recordKey(string $familyId, string $jti): string
     {
-        return $this->prefix.'used:'.$jti;
+        return $this->prefix.'{'.$familyId.'}:refresh:'.$jti;
     }
 
-    private function revokedTokenKey(string $jti): string
+    private function usedKey(string $familyId, string $jti): string
     {
-        return $this->prefix.'revoked:token:'.$jti;
+        return $this->prefix.'{'.$familyId.'}:used:'.$jti;
+    }
+
+    private function revokedTokenKey(string $familyId, string $jti): string
+    {
+        return $this->prefix.'{'.$familyId.'}:revoked:token:'.$jti;
     }
 
     private function revokedFamilyKey(string $familyId): string
     {
-        return $this->prefix.'revoked:family:'.$familyId;
+        return $this->prefix.'{'.$familyId.'}:revoked:family';
     }
 
     private function familyKey(string $familyId): string
     {
-        return $this->prefix.'family:'.$familyId;
+        return $this->prefix.'{'.$familyId.'}:family';
     }
 
     private function userFamiliesKey(string $type, int|string $id): string

@@ -56,13 +56,16 @@ Token issuance, verification, refresh rotation, reuse detection, grace window, r
 - ✅ `revokeAll` revokes every family of the authenticatable (all guards).
 - ✅ `revokeAllForGuard` scopes revocation to one guard (used by SSO login).
 - ✅ SSO guards reject access tokens whose family is no longer active.
-- 🟡 Non-SSO guards keep stateless access tokens valid until `exp` (documented limitation).
+- ✅ Guards listed in `JWT_ACCESS_REVOCATION_GUARDS` reject access tokens once their family is revoked.
+- 🟡 Guards not listed there (and not SSO) keep stateless access tokens valid until `exp` (documented
+  limitation; opt in per guard for immediate revocation).
 
 ### Storage
 
 - ✅ Database driver: `guard`, `provider`, `family_id`, `expires_at` indexed where needed.
 - ✅ Database rotation uses a transaction (fail-safe: old token stays valid on error).
 - ✅ Redis rotation uses a single Lua script.
+- ✅ Redis keys are hash-tagged by token family, so rotation and multi-key lookups are Redis Cluster safe.
 - ✅ Redis keys carry TTLs; `prune` is a no-op there.
 - ✅ `jwt-auth:prune` deletes expired DB rows in batches.
 - ⏳ No `family-tip` optimization yet (planned for large scale).

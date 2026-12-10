@@ -157,7 +157,7 @@ class JwtGuard implements Guard
             return null;
         }
 
-        if ($this->tokens->isSingleSignOnGuard($this->guardName)
+        if ($this->tokens->shouldCheckRevocation($this->guardName)
             && ($claims->familyId === null || ! $this->tokens->isFamilyActive($claims->familyId))) {
             return null;
         }

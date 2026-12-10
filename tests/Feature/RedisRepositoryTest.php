@@ -34,23 +34,18 @@ class RedisRepositoryTest extends TestCase
 
         $repository->create($record);
 
-        $found = $repository->find('jti-1');
+        $found = $repository->find('family-1', 'jti-1');
         $this->assertNotNull($found);
         $this->assertSame('family-1', $found->familyId);
         $this->assertFalse($found->isUsed());
-
-        $this->assertTrue($repository->consume('jti-1'));
-        $this->assertFalse($repository->consume('jti-1'));
-
-        $consumed = $repository->find('jti-1');
-        $this->assertNotNull($consumed);
-        $this->assertTrue($consumed->isUsed());
+        $this->assertTrue($repository->isFamilyActive('family-1'));
 
         $repository->revokeFamily('family-1');
 
-        $revoked = $repository->find('jti-1');
+        $revoked = $repository->find('family-1', 'jti-1');
         $this->assertNotNull($revoked);
         $this->assertTrue($revoked->isRevoked());
+        $this->assertFalse($repository->isFamilyActive('family-1'));
 
         $repository->revokeAllFor('user', 1);
     }
@@ -92,12 +87,12 @@ class RedisRepositoryTest extends TestCase
         $this->assertTrue($repository->rotate('old', $new));
         $this->assertFalse($repository->rotate('old', $new));
 
-        $oldRecord = $repository->find('old');
+        $oldRecord = $repository->find('family-1', 'old');
         $this->assertNotNull($oldRecord);
         $this->assertTrue($oldRecord->isUsed());
         $this->assertSame('new', $oldRecord->replacedByJti);
 
-        $this->assertNotNull($repository->find('new'));
+        $this->assertNotNull($repository->find('family-1', 'new'));
     }
 
     public function test_guard_index_and_family_activity(): void

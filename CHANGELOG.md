@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-04
+
+### Added
+
+- Per-guard access token revocation check via `JWT_ACCESS_REVOCATION_GUARDS` (SSO guards are always checked).
+
+### Changed
+
+- Redis keys are now hash-tagged by token family (`jwt_auth:{<familyId>}:...`), so refresh rotation and
+  lookups work on Redis Cluster as well as standalone Redis. Existing Redis sessions are invalidated on
+  upgrade.
+- The `RefreshTokenRepository` contract now requires the family id in `find()` and no longer exposes the
+  internal `consume()` / `revoke()` methods.
+
 ## [0.1.1] - 2026-12-04
 
 ### Changed

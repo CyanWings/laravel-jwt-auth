@@ -31,6 +31,11 @@ class TokenService
     private ?array $singleSignOnGuards = null;
 
     /**
+     * @var array<int, string>|null
+     */
+    private ?array $revocationGuards = null;
+
+    /**
      * @param array<string, mixed> $config
      */
     public function __construct(
@@ -176,7 +181,11 @@ class TokenService
     {
         $claims = $this->decode($refreshToken, $this->config['refresh'] ?? [], TokenType::Refresh);
 
-        $existing = $this->repository->find($claims->jti);
+        if ($claims->familyId === null) {
+            throw new InvalidTokenException('Refresh token is missing its token family.');
+        }
+
+        $existing = $this->repository->find($claims->familyId, $claims->jti);
 
         if ($existing === null) {
             throw new InvalidTokenException('Refresh token is unknown.');
@@ -213,7 +222,7 @@ class TokenService
         );
 
         if (! $this->repository->rotate($existing->jti, $replacement)) {
-            $latest = $this->repository->find($existing->jti);
+            $latest = $this->repository->find($existing->familyId, $existing->jti);
 
             if ($latest !== null && $latest->isUsed()) {
                 return $this->replayWithinGraceWindow($claims, $latest);
@@ -240,7 +249,7 @@ class TokenService
             throw new RefreshTokenReusedException('Refresh token reuse detected; the token family has been revoked.');
         }
 
-        $replacement = $this->repository->find($record->replacedByJti);
+        $replacement = $this->repository->find($record->familyId, $record->replacedByJti);
 
         if ($replacement === null
             || $replacement->isUsed()
@@ -308,6 +317,16 @@ class TokenService
         return in_array($guard, $this->singleSignOnGuards(), true);
     }
 
+    public function shouldCheckRevocation(?string $guard): bool
+    {
+        if ($guard === null || $guard === '') {
+            return false;
+        }
+
+        return $this->isSingleSignOnGuard($guard)
+            || in_array($guard, $this->revocationGuards(), true);
+    }
+
     /**
      * @return array<int, string>
      */
@@ -323,14 +342,35 @@ class TokenService
             return $this->singleSignOnGuards = [];
         }
 
-        $guards = $config['guards'] ?? '';
+        return $this->singleSignOnGuards = $this->parseGuardList($config['guards'] ?? '');
+    }
 
+    /**
+     * @return array<int, string>
+     */
+    private function revocationGuards(): array
+    {
+        if ($this->revocationGuards !== null) {
+            return $this->revocationGuards;
+        }
+
+        $access = $this->config['access'] ?? [];
+        $guards = is_array($access) ? ($access['revocation_guards'] ?? '') : '';
+
+        return $this->revocationGuards = $this->parseGuardList($guards);
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    private function parseGuardList(mixed $guards): array
+    {
         if (is_string($guards)) {
             $guards = explode(',', $guards);
         }
 
         if (! is_array($guards)) {
-            return $this->singleSignOnGuards = [];
+            return [];
         }
 
         $names = [];
@@ -341,7 +381,7 @@ class TokenService
             }
         }
 
-        return $this->singleSignOnGuards = array_values(array_unique($names));
+        return array_values(array_unique($names));
     }
 
     public function isFamilyActive(string $familyId): bool

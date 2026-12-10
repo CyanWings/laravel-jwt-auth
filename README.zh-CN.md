@@ -217,6 +217,7 @@ Route::middleware('auth:api')->get('/me', fn () => request()->user());
 | `jwt-auth.refresh.secret` | `JWT_REFRESH_SECRET` | — | 刷新令牌 HMAC 密钥。**必填**，且必须与 access 密钥不同。 |
 | `jwt-auth.refresh.ttl` | `JWT_REFRESH_TTL` | `1209600` | 刷新令牌有效期，单位 **秒**（14 天）。 |
 | `jwt-auth.refresh.reuse_grace_ttl` | `JWT_REUSE_GRACE_TTL` | `10` | 刚轮换的刷新令牌可被重放并拿回同一替换令牌的宽限秒数；`0` 表示关闭。 |
+| `jwt-auth.access.revocation_guards` | `JWT_ACCESS_REVOCATION_GUARDS` | — | 需要校验令牌是否被撤销的 guard，逗号分隔；SSO guard 自动包含。这些 guard 每次请求会多一次存储查询。 |
 
 ### 签名与声明
 
@@ -278,6 +279,9 @@ JWT_AUTH_PROVIDER=users
 JWT_SINGLE_SIGN_ON=false
 JWT_SINGLE_SIGN_ON_GUARDS=
 
+# 需要每请求校验令牌撤销状态的 guard（SSO guard 自动包含）
+JWT_ACCESS_REVOCATION_GUARDS=
+
 # 存储：database 或 redis
 JWT_AUTH_STORAGE=database
 JWT_AUTH_STORAGE_CONNECTION=
@@ -299,7 +303,8 @@ JWT_ISSUER=
   并拿回**同一个**替换后的刷新令牌，而不会让家族失效。超出窗口后按重放处理。将该值设为 `0` 可关闭。
 - 数据库驱动下，消费旧令牌与写入新令牌在**同一个事务**中完成；存储失败会回滚，旧令牌仍可用（fail-safe）。
 - `sub`、`jti`、`token_use`、`provider`、`iat`、`exp` 为必填声明；时钟漂移通过 `leeway` 配置。
-- 无状态的访问令牌无法单独撤销——请保持其较短的 TTL，并在需要结束会话时撤销刷新令牌家族。
+- 访问令牌默认无状态。配置在 `JWT_ACCESS_REVOCATION_GUARDS` 里的 guard（以及 SSO guard）会在每次请求
+  校验 token family，因此这些 guard 的访问令牌可以立即失效——代价是每请求多一次存储查询。
 
 ## 安全
 
@@ -311,9 +316,12 @@ JWT_ISSUER=
 Redis 驱动将每个刷新令牌存为带 TTL 的独立 key，另用少量标记 key 记录 `used`/`revoked` 状态，
 并用集合维护家族/用户索引。TTL 与刷新令牌有效期一致，因此由 Redis 负责清理；`prune()` 为空操作。
 
-轮换通过**单个 Lua 脚本**完成，消费旧令牌与写入替换令牌在一次往返内原子执行。由于 key 未使用
-hash tag，在 Redis Cluster 下参与一次轮换的所有 key 必须落在同一个 slot；集群部署建议使用数据库驱动，
-或将刷新令牌存储放在专用的单节点 Redis 上。
+轮换通过**单个 Lua 脚本**完成，消费旧令牌与写入替换令牌在一次往返内原子执行。属于同一令牌家族的 key
+使用 **hash tag**（`jwt_auth:{<familyId>}:...`），因此一次轮换涉及的所有 key、以及 `MGET` 查询都落在
+同一个 cluster slot。用户/guard 家族索引通过独立的单 key 命令维护，标准 Redis 和 Redis Cluster 都可正常
+工作。
+
+> 从没有 hash tag 的版本升级会使现有 Redis 会话失效，用户需要重新登录（旧 key 会随 TTL 自动过期）。
 
 ## 维护（数据库驱动）
 

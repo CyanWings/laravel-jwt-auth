@@ -49,6 +49,12 @@ return [
         'algo' => 'HS256',
         'leeway' => $int(env('JWT_LEEWAY'), 30),
         'issuer' => env('JWT_ISSUER'),
+
+        // Guards that must reject access tokens once their token family is no
+        // longer active. Comma separated, e.g. "admin,api". SSO guards are
+        // always checked. Enabling this makes access verification stateful
+        // (one storage lookup per request) for the listed guards.
+        'revocation_guards' => env('JWT_ACCESS_REVOCATION_GUARDS', ''),
     ],
 
     /*

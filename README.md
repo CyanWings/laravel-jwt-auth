@@ -226,6 +226,7 @@ After changing `.env` or the config file, run `php artisan config:clear` (or `co
 | `jwt-auth.refresh.secret` | `JWT_REFRESH_SECRET` | — | HMAC secret for refresh tokens. **Required**, must differ from the access secret. |
 | `jwt-auth.refresh.ttl` | `JWT_REFRESH_TTL` | `1209600` | Refresh token lifetime in **seconds** (14 days). |
 | `jwt-auth.refresh.reuse_grace_ttl` | `JWT_REUSE_GRACE_TTL` | `10` | Grace window (seconds) in which a just-rotated refresh token may be replayed and receive the same replacement. `0` disables it. |
+| `jwt-auth.access.revocation_guards` | `JWT_ACCESS_REVOCATION_GUARDS` | — | Comma-separated guards that reject access tokens once their token family is revoked. SSO guards are always checked. Adds one storage lookup per request for these guards. |
 
 ### Signing and claims
 
@@ -287,6 +288,9 @@ JWT_AUTH_PROVIDER=users
 JWT_SINGLE_SIGN_ON=false
 JWT_SINGLE_SIGN_ON_GUARDS=
 
+# Guards that check token revocation on every request (SSO guards are always checked)
+JWT_ACCESS_REVOCATION_GUARDS=
+
 # Storage: database or redis
 JWT_AUTH_STORAGE=database
 JWT_AUTH_STORAGE_CONNECTION=
@@ -313,8 +317,9 @@ JWT_ISSUER=
 - On the database driver, consuming the old token and inserting the new one run in a **single
   transaction**, so a storage failure rolls back and leaves the old token usable (fail-safe).
 - `sub`, `jti`, `token_use`, `provider`, `iat`, `exp` are mandatory; clock skew is configurable via `leeway`.
-- Stateless access tokens cannot be revoked individually — keep their TTL short and revoke the refresh
-  family when a session must end.
+- Access tokens are stateless by default. Guards listed in `JWT_ACCESS_REVOCATION_GUARDS` (and SSO guards)
+  check the token family on every request, so their access tokens can be revoked immediately — at the cost
+  of one storage lookup per request.
 
 ## Security
 
@@ -329,9 +334,13 @@ The Redis driver stores each refresh token in its own key with a TTL, plus small
 performs the cleanup; `prune()` is a no-op.
 
 Rotation is performed by a single **Lua script**, so consuming the old token and writing the replacement
-happen atomically in one round trip. The keys are not hash-tagged, so on a Redis Cluster all keys involved
-in a rotation must live in the same slot; for clustered deployments prefer the database driver or run the
-refresh storage on a dedicated single-node Redis.
+happen atomically in one round trip. Keys belonging to a token family are **hash-tagged** with the family
+id (`jwt_auth:{<familyId>}:...`), so every key used by a rotation — and the `MGET` lookup — shares the same
+cluster slot. User/guard family indexes are updated with separate single-key commands and work on both
+standalone Redis and Redis Cluster.
+
+> Upgrading from a version without hash tags invalidates existing Redis sessions; users must log in again
+> (old keys expire on their own via TTL).
 
 ## Maintenance (database driver)
 

@@ -46,14 +46,17 @@ class DatabaseRefreshTokenRepository implements RefreshTokenRepository
         ]);
     }
 
-    public function find(string $jti): ?RefreshTokenRecord
+    public function find(string $familyId, string $jti): ?RefreshTokenRecord
     {
-        $row = $this->query()->where('jti', $jti)->first();
+        $row = $this->query()
+            ->where('jti', $jti)
+            ->where('family_id', $familyId)
+            ->first();
 
         return $row instanceof stdClass ? $this->hydrate($row) : null;
     }
 
-    public function consume(string $jti, ?string $replacedByJti = null): bool
+    private function consume(string $jti, ?string $replacedByJti = null): bool
     {
         $affected = $this->query()
             ->where('jti', $jti)
@@ -72,17 +75,6 @@ class DatabaseRefreshTokenRepository implements RefreshTokenRepository
     {
         $this->query()
             ->where('family_id', $familyId)
-            ->whereNull('revoked_at')
-            ->update([
-                'revoked_at' => Carbon::now(),
-                'updated_at' => Carbon::now(),
-            ]);
-    }
-
-    public function revoke(string $jti): void
-    {
-        $this->query()
-            ->where('jti', $jti)
             ->whereNull('revoked_at')
             ->update([
                 'revoked_at' => Carbon::now(),

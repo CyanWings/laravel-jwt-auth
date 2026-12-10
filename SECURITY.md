@@ -39,12 +39,14 @@ anonymous.
 - Refresh rotation with reuse detection: a replayed (already consumed/revoked) token revokes the whole
   token family, after an optional short grace window.
 - The database driver runs consume + insert in a transaction; the Redis driver uses a single Lua script.
-- SSO-enabled guards additionally check the token family on every request, so already-issued access tokens
-  can be revoked immediately for those guards.
+- Guards listed in `JWT_ACCESS_REVOCATION_GUARDS` (and SSO-enabled guards) check the token family on every
+  request, so their already-issued access tokens can be revoked immediately. This adds one storage lookup
+  per request for those guards.
 
 ## Not yet covered
 
 - No formal third-party security audit has been performed. See `docs/security-audit.md` for the self-audit
   checklist and current status.
-- Stateless access tokens of non-SSO guards cannot be revoked before they expire; keep their TTL short or
-  use a guard-level token version / blacklist.
+- Access tokens are stateless by default. Add a guard to `JWT_ACCESS_REVOCATION_GUARDS` to make its access
+  tokens check the token family on every request (SSO guards are always checked); this trades a storage
+  lookup per request for immediate revocation.

@@ -10,19 +10,9 @@ interface RefreshTokenRepository
 {
     public function create(RefreshTokenRecord $record): void;
 
-    public function find(string $jti): ?RefreshTokenRecord;
-
-    /**
-     * Atomically mark a refresh token as consumed.
-     *
-     * Returns false when the token was already consumed or revoked, which the
-     * caller must treat as a reuse attempt.
-     */
-    public function consume(string $jti, ?string $replacedByJti = null): bool;
+    public function find(string $familyId, string $jti): ?RefreshTokenRecord;
 
     public function revokeFamily(string $familyId): void;
-
-    public function revoke(string $jti): void;
 
     public function revokeAllFor(string $authenticatableType, int|string $authenticatableId): void;
 
